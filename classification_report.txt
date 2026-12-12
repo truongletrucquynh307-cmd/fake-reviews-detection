@@ -1,0 +1,8 @@
+                         precision    recall  f1-score   support
+
+           OR - Genuine       0.91      0.92      0.91      4043
+CG - Computer Generated       0.92      0.91      0.91      4039
+
+               accuracy                           0.91      8082
+              macro avg       0.91      0.91      0.91      8082
+           weighted avg       0.91      0.91      0.91      8082
