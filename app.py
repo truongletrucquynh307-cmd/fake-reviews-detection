@@ -148,15 +148,15 @@ page = st.sidebar.radio(
 
 )
 
-st.sidebar.divider()
+#st.sidebar.divider()
 
-st.sidebar.success(
-    "Mô hình đã được tải"
-)
+#st.sidebar.success(
+#    "Mô hình đã được tải"
+#)
 
-st.sidebar.caption(
-    "Chủ đề 4: Protecting the Consumer Web"
-)
+#st.sidebar.caption(
+#    "Chủ đề 4: Protecting the Consumer Web"
+#)
 
 
 # ==================================================
@@ -215,8 +215,6 @@ if page == "Trang chủ":
     st.info(
         """
         Hệ thống tập trung vào đánh giá tiếng Anh.
-        Kết quả dự đoán chỉ mang tính tham khảo,
-        không phải bằng chứng xác minh gian lận.
         """
     )
 
@@ -948,8 +946,8 @@ elif page == "Giới thiệu":
 
 st.divider()
 
-st.caption(
-    "Fake Reviews Detection | "
-    "Machine Learning & NLP | "
-    "Protecting the Consumer Web"
-)
+#st.caption(
+#    "Fake Reviews Detection | "
+#    "Machine Learning & NLP | "
+#    "Protecting the Consumer Web"
+#)
