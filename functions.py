@@ -95,10 +95,10 @@ def predict_batch(data, text_column, model):
     output = data.copy().reset_index(drop=True)
 
     # Giới hạn số dòng để tránh quá tải
-    if len(output) > 10000:
+    if len(output) > 100000:
 
         raise ValueError(
-            "Chỉ hỗ trợ tối đa 10.000 đánh giá mỗi lần."
+            "Chỉ hỗ trợ tối đa .000 đánh giá mỗi lần."
         )
 
     # Làm sạch toàn bộ nội dung
