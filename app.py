@@ -397,15 +397,15 @@ elif page == "Kiểm tra đánh giá":
                 f"{threshold:.4f}"
             )
 
-            st.caption(
-                "Decision Score là điểm quyết định "
-                "của LinearSVC, không phải xác suất."
-            )
+            #st.caption(
+            #    "Decision Score là điểm quyết định "
+            #    "của LinearSVC, không phải xác suất."
+            #)
 
-            st.write(
-                "Chế độ:",
-                mode
-            )
+            #st.write(
+            #    "Chế độ:",
+            #    mode
+            #)
 
 
 # ==========================================
