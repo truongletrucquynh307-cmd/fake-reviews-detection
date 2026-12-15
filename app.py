@@ -190,16 +190,6 @@ page = st.sidebar.radio(
     ]
 )
 
-st.sidebar.divider()
-
-st.sidebar.caption(
-    "Chủ đề 4: Protecting the Consumer Web"
-)
-
-st.sidebar.caption(
-    f"Phiên bản: {CONFIG['version']}"
-)
-
 
 # ==========================================
 # 5. CÁC CHẾ ĐỘ PHÂN LOẠI
