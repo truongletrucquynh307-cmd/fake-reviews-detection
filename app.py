@@ -43,12 +43,11 @@ BASE_DIR = Path(__file__).resolve().parent
 # ==========================================
 
 @st.cache_resource
-def load_model():
+def load_model(model_modified_time):
 
     return joblib.load(
         BASE_DIR / "best_model.joblib"
     )
-
 
 try:
 
