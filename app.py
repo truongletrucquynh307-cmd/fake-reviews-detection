@@ -866,7 +866,7 @@ elif page == "Phát hiện trùng lặp":
 elif page == "Đánh giá mô hình":
 
     st.title(
-        "Đánh giá mô hình V3.6"
+        "Đánh giá mô hình"
     )
 
     tab1, tab2, tab3, tab4 = st.tabs([
