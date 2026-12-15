@@ -196,19 +196,9 @@ MODES = {
 
 def select_mode(key):
 
-    mode = st.selectbox(
-        "Chế độ phân tích",
-        options=list(MODES.keys()),
-        index=0,
-        key=key
-    )
+    mode = "V3.6"
 
-    threshold = MODES[mode]
-
-    st.caption(
-        f"Ngưỡng quyết định: "
-        f"{threshold:.4f}"
-    )
+    threshold = DEFAULT_THRESHOLD
 
     return mode, threshold
 
