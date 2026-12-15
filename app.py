@@ -235,9 +235,9 @@ if page == "Trang chủ":
         """
     )
 
-    st.caption(
-        "Phiên bản V3.6 - Multi-source Training"
-    )
+    #st.caption(
+    #    "Phiên bản V3.6 - Multi-source Training"
+    #)
 
     col1, col2, col3 = st.columns(3)
 
@@ -268,38 +268,37 @@ if page == "Trang chủ":
         - Phân loại nhiều đánh giá từ CSV.
         - Phát hiện đánh giá trùng lặp.
         - Đánh giá hiệu suất mô hình.
-        - So sánh các phiên bản cải tiến.
         """
     )
 
     st.divider()
 
-    st.subheader(
-        "Kết quả thực nghiệm V3.6"
-    )
+    #st.subheader(
+    #    "Kết quả thực nghiệm V3.6"
+    #)
 
-    col1, col2, col3 = st.columns(3)
+    #col1, col2, col3 = st.columns(3)
 
-    col1.metric(
-        "Accuracy Kaggle Test",
-        "95.67%"
-    )
+    #col1.metric(
+    #    "Accuracy Kaggle Test",
+    #    "95.67%"
+    #)
 
-    col2.metric(
-        "Accuracy Hugging Face Test",
-        "98.02%"
-    )
+    #col2.metric(
+    #    "Accuracy Hugging Face Test",
+    #    "98.02%"
+    #)
 
-    col3.metric(
-        "Accuracy Amazon + CRSD",
-        "60.45%"
-    )
+    #col3.metric(
+    #    "Accuracy Amazon + CRSD",
+    #    "60.45%"
+    #)
 
-    st.caption(
-        "Hai tập đầu là kiểm tra cùng nguồn "
-        "huấn luyện; Amazon + CRSD là kiểm tra "
-        "ngoài nguồn đã được khảo sát."
-    )
+    #st.caption(
+    #    "Hai tập đầu là kiểm tra cùng nguồn "
+    #    "huấn luyện; Amazon + CRSD là kiểm tra "
+    #    "ngoài nguồn đã được khảo sát."
+    #)
 
     st.info(
         "Hệ thống tập trung vào đánh giá "
