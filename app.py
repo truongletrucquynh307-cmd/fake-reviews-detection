@@ -997,10 +997,10 @@ elif page == "Đánh giá mô hình":
                 "precision_recall_curve.png"
             )
 
-        st.caption(
-            "Tập ngoài nguồn đã được sử dụng "
-            "để khảo sát các phiên bản."
-        )
+        #st.caption(
+        #    "Tập ngoài nguồn đã được sử dụng "
+        #    "để khảo sát các phiên bản."
+        #)
 
     with tab3:
 
