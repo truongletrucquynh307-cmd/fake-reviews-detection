@@ -45,13 +45,39 @@ BASE_DIR = Path(__file__).resolve().parent
 @st.cache_resource
 def load_model(model_modified_time):
 
-    return joblib.load(
+    loaded_model = joblib.load(
         BASE_DIR / "best_model.joblib"
     )
 
+    # Cấu trúc Pipeline yêu cầu của V3.6
+    required_steps = [
+        "preprocess",
+        "features",
+        "classifier"
+    ]
+
+    # Kiểm tra cấu trúc mô hình thực tế
+    actual_steps = list(
+        loaded_model.named_steps.keys()
+    )
+
+    if actual_steps != required_steps:
+
+        raise ValueError(
+            f"Sai cấu trúc mô hình. "
+            f"Yêu cầu: {required_steps}. "
+            f"Thực tế: {actual_steps}"
+        )
+
+    return loaded_model
+
+
 try:
 
-    model = load_model()
+    model = load_model(
+        (BASE_DIR / "best_model.joblib")
+        .stat().st_mtime_ns
+    )
 
 except Exception as error:
 
@@ -60,7 +86,6 @@ except Exception as error:
     )
 
     st.stop()
-
 
 # ==========================================
 # 3. CÁC HÀM HỖ TRỢ GIAO DIỆN
