@@ -878,13 +878,13 @@ elif page == "Đánh giá mô hình":
 
     with tab1:
 
-        st.subheader(
-            "So sánh cấu hình trên Validation"
-        )
+        #st.subheader(
+        #    "So sánh cấu hình trên Validation"
+        #)
 
-        show_csv_report(
-            "model_comparison.csv"
-        )
+        #show_csv_report(
+        #    "model_comparison.csv"
+        #)
 
         st.subheader(
             "Kết quả theo nguồn dữ liệu"
