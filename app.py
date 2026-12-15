@@ -1004,40 +1004,40 @@ elif page == "Đánh giá mô hình":
 
     with tab3:
 
-        st.subheader(
-            "So sánh V1 đến V3.6"
-        )
+        #st.subheader(
+        #    "So sánh V1 đến V3.6"
+        #)
 
-        comparison = show_csv_report(
-            "final_version_comparison.csv",
-            index_col=0
-        )
+        #comparison = show_csv_report(
+        #    "final_version_comparison.csv",
+        #    index_col=0
+        #)
 
-        if comparison is not None:
+        #if comparison is not None:
 
-            columns = [
-                "Accuracy",
-                "Precision_Fake",
-                "Recall_Fake",
-                "F1_Fake"
-            ]
+        #   columns = [
+        #        "Accuracy",
+        #        "Precision_Fake",
+        #        "Recall_Fake",
+        #        "F1_Fake"
+        #    ]
 
-            available = [
-                col
-                for col in columns
-                if col in comparison.columns
-            ]
+        #    available = [
+        #        col
+        #        for col in columns
+        #        if col in comparison.columns
+        #    ]
 
-            if available:
+        #    if available:
 
-                st.line_chart(
-                    comparison[available]
-                )
+        #        st.line_chart(
+        #            comparison[available]
+        #        )
 
-        st.caption(
-            "Các chỉ số trong bảng so sánh "
-            "được biểu diễn theo phần trăm."
-        )
+        #st.caption(
+        #    "Các chỉ số trong bảng so sánh "
+        #    "được biểu diễn theo phần trăm."
+        #)
 
     with tab4:
 
