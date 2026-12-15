@@ -872,7 +872,6 @@ elif page == "Đánh giá mô hình":
     tab1, tab2, tab3, tab4 = st.tabs([
         "Kiểm tra nội bộ",
         "Kiểm tra ngoài nguồn",
-        "So sánh phiên bản",
         "Khảo sát ngưỡng"
     ])
 
