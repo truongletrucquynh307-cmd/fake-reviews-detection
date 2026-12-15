@@ -1,17 +1,61 @@
-
+import json
 import re
+import html
+
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
+from sklearn.feature_extraction.text import (
+    TfidfVectorizer
+)
 
-from preprocessing import clean_review
+from sklearn.metrics.pairwise import (
+    cosine_similarity
+)
+
+from sklearn.metrics import (
+    accuracy_score,
+    balanced_accuracy_score,
+    precision_score,
+    recall_score,
+    f1_score
+)
 
 
-# ==================================================
-# 1. QUY ĐỊNH NHÃN
-# ==================================================
+# ==========================================
+# 1. CẤU HÌNH HỆ THỐNG
+# ==========================================
+
+BASE_DIR = Path(__file__).resolve().parent
+
+CONFIG_PATH = BASE_DIR / "model_config.json"
+
+with open(
+    CONFIG_PATH,
+    "r",
+    encoding="utf-8"
+) as file:
+
+    CONFIG = json.load(file)
+
+
+DEFAULT_THRESHOLD = float(
+    CONFIG["decision_threshold"]
+)
+
+MAX_CSV_ROWS = int(
+    CONFIG.get("max_csv_rows", 100000)
+)
+
+DEFAULT_BATCH_SIZE = int(
+    CONFIG.get("batch_size", 1000)
+)
+
+DEFAULT_DUPLICATE_THRESHOLD = float(
+    CONFIG.get("duplicate_threshold", 0.85)
+)
 
 LABEL_NAMES = {
     0: "OR",
@@ -19,179 +63,254 @@ LABEL_NAMES = {
 }
 
 
-# ==================================================
-# 2. KIỂM TRA MỘT ĐÁNH GIÁ
-# ==================================================
-
-def predict_one(review, model):
-
-    # Làm sạch văn bản
-    cleaned = clean_review(review)
-
-    # Kiểm tra nội dung rỗng
-    if not cleaned.strip():
-
-        return "Không đủ nội dung"
-
-    # Kiểm tra văn bản có đặc trưng mà mô hình biết không
-    vector = model.named_steps["tfidf"].transform(
-        [cleaned]
-    )
-
-    if vector.nnz == 0:
-
-        return "Không đủ đặc trưng"
-
-    # Dự đoán bằng Pipeline
-    prediction = model.predict(
-        [cleaned]
-    )[0]
-
-    # Chuyển nhãn số thành chữ
-    return LABEL_NAMES.get(
-        prediction,
-        "Không xác định"
-    )
-
-
-# ==================================================
-# 3. TÌM CỘT CHỨA ĐÁNH GIÁ
-# ==================================================
+# ==========================================
+# 2. TÌM CỘT CHỨA ĐÁNH GIÁ
+# ==========================================
 
 def find_text_column(data):
 
     candidates = [
+        "review",
         "text_",
         "text",
-        "review",
         "review_text",
-        "content"
+        "content",
+        "comment"
     ]
 
     columns = {
-
         str(col).strip().lower(): col
-
         for col in data.columns
-
     }
 
-    for candidate in candidates:
+    for name in candidates:
 
-        if candidate in columns:
-
-            return columns[candidate]
+        if name in columns:
+            return columns[name]
 
     return None
 
 
-# ==================================================
-# 4. KIỂM TRA NHIỀU ĐÁNH GIÁ
-# ==================================================
+# ==========================================
+# 3. PHÂN LOẠI NHIỀU ĐÁNH GIÁ
+# ==========================================
 
-def predict_batch(data, text_column, model):
+def predict_batch(
+    data,
+    text_column,
+    model,
+    batch_size=DEFAULT_BATCH_SIZE,
+    progress_callback=None,
+    threshold=DEFAULT_THRESHOLD
+):
 
-    # Sao chép dữ liệu để không sửa file gốc
-    output = data.copy().reset_index(drop=True)
-
-    # Giới hạn số dòng để tránh quá tải
-    if len(output) > 100000:
-
+    if text_column not in data.columns:
         raise ValueError(
-            "Chỉ hỗ trợ tối đa .000 đánh giá mỗi lần."
+            "Không tìm thấy cột đánh giá."
         )
 
-    # Làm sạch toàn bộ nội dung
-    cleaned = output[text_column].apply(
-        clean_review
+    if batch_size <= 0:
+        raise ValueError(
+            "Kích thước lô phải lớn hơn 0."
+        )
+
+    if not np.isfinite(threshold):
+        raise ValueError(
+            "Ngưỡng quyết định không hợp lệ."
+        )
+
+    if list(model.classes_) != [0, 1]:
+        raise ValueError(
+            "Nhãn mô hình không đúng quy ước."
+        )
+
+    output = data.copy().reset_index(
+        drop=True
     )
 
-    # Kiểm tra dòng hợp lệ
-    valid_mask = cleaned.str.strip().ne("")
+    total = len(output)
 
-    # Tạo cột kết quả
+    if total > MAX_CSV_ROWS:
+
+        raise ValueError(
+            f"Chỉ hỗ trợ tối đa "
+            f"{MAX_CSV_ROWS:,} đánh giá."
+        )
+
+    # Khởi tạo các cột kết quả
     output["predicted_label"] = (
         "Không đủ nội dung"
     )
 
-    if valid_mask.any():
+    output["decision_score"] = np.nan
 
-        valid_reviews = cleaned[
-            valid_mask
-        ]
+    # Xử lý theo từng lô
+    for start in range(
+        0,
+        total,
+        batch_size
+    ):
 
-        # Chuyển văn bản thành vector
-        vectors = model.named_steps[
-            "tfidf"
-        ].transform(
-            valid_reviews.tolist()
+        end = min(
+            start + batch_size,
+            total
         )
 
-        # Kiểm tra vector có đặc trưng khác 0
-        known_mask = (
+        batch = (
+            output.iloc[start:end][text_column]
+            .fillna("")
+            .astype(str)
+        )
+
+        # Bước 1: Tiền xử lý nhẹ
+        cleaned = model.named_steps[
+            "preprocess"
+        ].transform(batch)
+
+        # Bước 2: Trích xuất đặc trưng
+        vectors = model.named_steps[
+            "features"
+        ].transform(cleaned)
+
+        # Kiểm tra nội dung rỗng
+        nonempty = np.array([
+            bool(text.strip())
+            for text in cleaned
+        ])
+
+        # Kiểm tra vector có đặc trưng
+        known = (
             vectors.getnnz(axis=1) > 0
         )
 
-        valid_indices = valid_reviews.index
+        valid = nonempty & known
 
-        # Đánh dấu các dòng không có đặc trưng
+        # Đánh dấu mẫu không đủ đặc trưng
+        invalid_positions = (
+            start
+            + np.flatnonzero(
+                nonempty & ~known
+            )
+        )
+
         output.loc[
-            valid_indices[~known_mask],
+            invalid_positions,
             "predicted_label"
         ] = "Không đủ đặc trưng"
 
-        # Dự đoán những dòng hợp lệ
-        if known_mask.any():
+        # Bước 3: Tính điểm quyết định
+        if valid.any():
 
-            predictions = model.predict(
-                valid_reviews.iloc[
-                    np.flatnonzero(known_mask)
-                ].tolist()
+            scores = model.named_steps[
+                "classifier"
+            ].decision_function(
+                vectors[valid]
+            )
+
+            # Bước 4: Áp dụng ngưỡng
+            predictions = (
+                scores > threshold
+            ).astype(int)
+
+            positions = (
+                start
+                + np.flatnonzero(valid)
             )
 
             output.loc[
-                valid_indices[known_mask],
+                positions,
                 "predicted_label"
             ] = [
-
-                LABEL_NAMES.get(
-                    value,
-                    "Không xác định"
-                )
-
+                LABEL_NAMES[value]
                 for value in predictions
-
             ]
+
+            output.loc[
+                positions,
+                "decision_score"
+            ] = scores
+
+        # Cập nhật tiến độ
+        if progress_callback is not None:
+
+            progress_callback(
+                end,
+                total
+            )
 
     return output
 
 
-# ==================================================
-# 5. CHUẨN HÓA ĐỂ KIỂM TRA TRÙNG LẶP
-# ==================================================
+# ==========================================
+# 4. PHÂN LOẠI MỘT ĐÁNH GIÁ
+# ==========================================
+
+def predict_one(
+    review,
+    model,
+    threshold=DEFAULT_THRESHOLD
+):
+
+    sample = pd.DataFrame({
+        "review": [review]
+    })
+
+    result = predict_batch(
+        sample,
+        "review",
+        model,
+        batch_size=1,
+        threshold=threshold
+    )
+
+    row = result.iloc[0]
+
+    score = row["decision_score"]
+
+    return {
+        "label": row["predicted_label"],
+
+        "score": (
+            float(score)
+            if pd.notna(score)
+            else None
+        ),
+
+        "threshold": threshold
+    }
+
+
+# ==========================================
+# 5. CHUẨN HÓA VĂN BẢN PHÁT HIỆN TRÙNG
+# ==========================================
 
 def normalize_for_duplicate(text):
 
     if pd.isna(text):
         return ""
 
-    text = str(text).lower()
+    text = html.unescape(str(text))
 
-    # Loại bỏ URL
+    text = text.lower()
+
+    text = re.sub(
+        r"<[^>]+>",
+        " ",
+        text
+    )
+
     text = re.sub(
         r"https?://\S+|www\.\S+",
         " ",
         text
     )
 
-    # Loại bỏ dấu câu
     text = re.sub(
         r"[^\w\s]",
         " ",
         text
     )
 
-    # Loại bỏ khoảng trắng thừa
     text = re.sub(
         r"\s+",
         " ",
@@ -201,154 +320,283 @@ def normalize_for_duplicate(text):
     return text
 
 
-# ==================================================
+# ==========================================
 # 6. PHÁT HIỆN ĐÁNH GIÁ TRÙNG LẶP
-# ==================================================
+# ==========================================
 
 def detect_duplicates(
-    reviews,
-    threshold=0.85
+    data,
+    text_column,
+    threshold=DEFAULT_DUPLICATE_THRESHOLD
 ):
 
-    reviews = pd.Series(
-        reviews
-    ).reset_index(drop=True)
-
-    if len(reviews) > 2000:
-
+    if text_column not in data.columns:
         raise ValueError(
-            "Chỉ hỗ trợ tối đa 2.000 đánh giá mỗi lần."
+            "Không tìm thấy cột đánh giá."
         )
 
-    normalized = reviews.apply(
+    if not 0 <= threshold <= 1:
+        raise ValueError(
+            "Ngưỡng tương đồng phải từ 0 đến 1."
+        )
+
+    if len(data) > 2000:
+
+        raise ValueError(
+            "Chức năng phát hiện trùng lặp "
+            "chỉ hỗ trợ tối đa 2.000 đánh giá."
+        )
+
+    output = data.copy().reset_index(
+        drop=True
+    )
+
+    columns = [
+        "row_1",
+        "row_2",
+        "review_1",
+        "review_2",
+        "similarity",
+        "duplicate_type"
+    ]
+
+    cleaned = output[text_column].apply(
         normalize_for_duplicate
     )
 
-    # Tạo bảng kết quả
-    result = pd.DataFrame({
+    valid = cleaned.ne("")
 
-        "duplicate_status":
-            "Không phát hiện trùng lặp",
+    valid_indices = (
+        cleaned[valid].index.to_numpy()
+    )
 
-        "similar_to":
-            pd.Series(
-                [pd.NA] * len(reviews),
-                dtype="Int64"
-            ),
+    valid_texts = cleaned[valid].tolist()
 
-        "similarity": 0.0
+    if len(valid_texts) < 2:
 
-    }, index=reviews.index)
+        return pd.DataFrame(
+            columns=columns
+        )
 
-    # Đánh dấu dòng rỗng
-    result.loc[
-        normalized.eq(""),
-        "duplicate_status"
-    ] = "Không đủ nội dung"
+    vectorizer = TfidfVectorizer(
+        ngram_range=(1, 2),
+        token_pattern=r"(?u)\b\w+\b"
+    )
 
-    # Phát hiện trùng lặp chính xác
-    for text, group in normalized.groupby(normalized):
+    vectors = vectorizer.fit_transform(
+        valid_texts
+    )
 
-        if text == "" or len(group) < 2:
-            continue
+    similarities = cosine_similarity(
+        vectors
+    )
 
-        indices = group.index.tolist()
+    pairs = []
 
-        for i in indices:
+    for i in range(len(valid_texts)):
 
-            other = next(
-                j for j in indices
-                if j != i
+        for j in range(
+            i + 1,
+            len(valid_texts)
+        ):
+
+            score = float(
+                similarities[i, j]
             )
 
-            result.loc[
-                i,
-                "duplicate_status"
-            ] = "Trùng lặp chính xác"
+            exact = (
+                valid_texts[i]
+                == valid_texts[j]
+            )
 
-            result.loc[
-                i,
-                "similar_to"
-            ] = other + 1
+            if exact or score >= threshold:
 
-            result.loc[
-                i,
-                "similarity"
-            ] = 1.0
+                row_1 = valid_indices[i]
+                row_2 = valid_indices[j]
 
-    # Không cần so sánh nếu ít hơn 2 dòng
-    if len(reviews) < 2:
+                pairs.append({
 
-        return result
+                    "row_1": int(row_1 + 1),
 
-    # TF-IDF theo cụm ký tự
-    vectorizer = TfidfVectorizer(
+                    "row_2": int(row_2 + 1),
 
-        analyzer="char",
+                    "review_1": output.loc[
+                        row_1,
+                        text_column
+                    ],
 
-        ngram_range=(3, 5)
+                    "review_2": output.loc[
+                        row_2,
+                        text_column
+                    ],
 
+                    "similarity": (
+                        1.0 if exact else score
+                    ),
+
+                    "duplicate_type": (
+                        "Trùng chính xác"
+                        if exact
+                        else "Gần trùng"
+                    )
+
+                })
+
+    result = pd.DataFrame(
+        pairs,
+        columns=columns
     )
 
-    try:
+    if not result.empty:
 
-        matrix = vectorizer.fit_transform(
-            normalized
-        )
-
-    except ValueError:
-
-        return result
-
-    # Tính độ tương đồng
-    similarity_matrix = cosine_similarity(
-        matrix
-    )
-
-    # Không so sánh với chính mình
-    np.fill_diagonal(
-        similarity_matrix,
-        -1
-    )
-
-    # Tìm đánh giá gần giống nhất
-    for i in range(len(reviews)):
-
-        if normalized.iloc[i] == "":
-            continue
-
-        if result.loc[
-            i,
-            "duplicate_status"
-        ] == "Trùng lặp chính xác":
-
-            continue
-
-        scores = similarity_matrix[i]
-
-        best_index = int(
-            np.argmax(scores)
-        )
-
-        best_score = float(
-            scores[best_index]
-        )
-
-        if best_score >= threshold:
-
-            result.loc[
-                i,
-                "duplicate_status"
-            ] = "Gần trùng lặp"
-
-            result.loc[
-                i,
-                "similar_to"
-            ] = best_index + 1
-
-            result.loc[
-                i,
-                "similarity"
-            ] = round(best_score, 4)
+        result = result.sort_values(
+            "similarity",
+            ascending=False
+        ).reset_index(drop=True)
 
     return result
+
+
+# ==========================================
+# 7. ĐÁNH GIÁ KẾT QUẢ CÓ NHÃN THỰC TẾ
+# ==========================================
+
+def evaluate_predictions(
+    data,
+    actual_column="actual_label",
+    predicted_column="predicted_label"
+):
+
+    if actual_column not in data.columns:
+
+        raise ValueError(
+            "Không tìm thấy nhãn thực tế."
+        )
+
+    if predicted_column not in data.columns:
+
+        raise ValueError(
+            "Không tìm thấy nhãn dự đoán."
+        )
+
+    mapping = {
+        "OR": "OR",
+        "CG": "CG",
+        "0": "OR",
+        "1": "CG",
+        "0.0": "OR",
+        "1.0": "CG",
+        "HUMAN": "OR",
+        "LLM": "CG"
+    }
+
+    actual = (
+        data[actual_column]
+        .astype(str)
+        .str.strip()
+        .str.upper()
+        .map(mapping)
+    )
+
+    predicted = (
+        data[predicted_column]
+        .astype(str)
+        .str.strip()
+        .str.upper()
+    )
+
+    known_actual = actual.isin(
+        ["OR", "CG"]
+    )
+
+    classified = predicted.isin(
+        ["OR", "CG"]
+    )
+
+    valid = known_actual & classified
+
+    if not valid.any():
+
+        raise ValueError(
+            "Không có mẫu hợp lệ để đánh giá."
+        )
+
+    y_true = actual[valid]
+
+    y_pred = predicted[valid]
+
+    known_count = int(
+        known_actual.sum()
+    )
+
+    metrics = {
+
+        "Total": len(data),
+
+        "Known_Actual": known_count,
+
+        "Evaluated": int(valid.sum()),
+
+        "Coverage": (
+            classified.mean()
+        ),
+
+        "Accuracy": accuracy_score(
+            y_true,
+            y_pred
+        ),
+
+        "Balanced_Accuracy": (
+            balanced_accuracy_score(
+                y_true,
+                y_pred
+            )
+            if y_true.nunique() == 2
+            else np.nan
+        ),
+
+        "Precision_CG": precision_score(
+            y_true,
+            y_pred,
+            pos_label="CG",
+            zero_division=0
+        ),
+
+        "Recall_CG": recall_score(
+            y_true,
+            y_pred,
+            pos_label="CG",
+            zero_division=0
+        ),
+
+        "Recall_OR": recall_score(
+            y_true,
+            y_pred,
+            pos_label="OR",
+            zero_division=0
+        ),
+
+        "F1_CG": f1_score(
+            y_true,
+            y_pred,
+            pos_label="CG",
+            zero_division=0
+        ),
+
+        "Macro_F1": f1_score(
+            y_true,
+            y_pred,
+            labels=["OR", "CG"],
+            average="macro",
+            zero_division=0
+        ),
+
+        "Overall_Correct_Rate": (
+            (actual[known_actual]
+             == predicted[known_actual]).sum()
+            / known_count
+        )
+
+    }
+
+    return metrics
