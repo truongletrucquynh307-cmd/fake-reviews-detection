@@ -1,0 +1,13 @@
+{
+  "version": "V3.6",
+  "model_name": "Word + Character + Stylometric + LinearSVC Balanced",
+  "decision_threshold": -0.1,
+  "labels": {
+    "0": "OR",
+    "1": "CG"
+  },
+  "input_type": "raw_review",
+  "duplicate_threshold": 0.85,
+  "max_csv_rows": 100000,
+  "batch_size": 1000
+}
